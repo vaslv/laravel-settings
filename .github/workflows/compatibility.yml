@@ -26,6 +26,10 @@ jobs:
           coverage: none
           php-version: ${{ matrix.php }}
 
+      # Pint is not run in CI; its versions without the advisory
+      # GHSA-x3fj-vxgr-g763 need PHP 8.3, so Composer cannot install it on PHP 8.2.
+      - run: composer remove --dev --no-interaction --no-update laravel/pint
+
       - run: composer require --dev --no-interaction --no-update "laravel/framework:${{ matrix.laravel }}" "orchestra/testbench:${{ matrix.testbench }}"
 
       - run: composer update --prefer-dist --no-interaction --with-all-dependencies
