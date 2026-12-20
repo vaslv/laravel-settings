@@ -37,9 +37,10 @@ php artisan vendor:publish --tag=settings-config
 php artisan vendor:publish --tag=settings-migrations
 ```
 
-If you publish the migrations, the bundled ones stop loading and your copies become
-the only source. Publish only when you intend to edit them; otherwise both copies
-would try to create the same table and `migrate` would fail.
+A published migration replaces its bundled copy; the bundled migrations you have not
+published keep loading, including ones added by later releases. Running
+`vendor:publish --tag=settings-migrations` again copies only the migrations you do not
+have yet.
 
 ## Timestamps on PostgreSQL
 
@@ -50,10 +51,10 @@ zone`; the migration `convert_settings_timestamps_to_timestamptz` converts them.
 
 - It is loaded automatically like the other migrations, so upgrading the package and
   running `php artisan migrate` is all you need.
-- If you published the migrations, the bundled ones do not load. Copy the new file
-  from `vendor/vaslv/laravel-settings/database/migrations/` into
-  `database/migrations/` yourself. Do not re-run `vendor:publish`: it publishes the
-  create migration again under a new date.
+- It also loads when you published earlier migrations: from 1.4.0 only the published
+  files replace their bundled copies. Before 1.4.0 publishing any migration stopped all
+  bundled ones from loading, so an installation upgraded from such a release runs the
+  ones it missed on the next `migrate`.
 - The stored values are read as wall clock time in `config('app.timezone')`, because
   that is the zone Eloquent wrote them in. If something else wrote these columns in a
   different zone, publish and adjust the migration before running it.
@@ -72,12 +73,23 @@ zone that differs from `app.timezone` no longer shifts them, and reads them back
 without an offset, which PostgreSQL reads in the session zone: correct when the
 connection's `timezone` matches `app.timezone`.
 
+## Upgrading to 1.4
+
+Nothing is required. Two things happen on their own:
+
+- If you published some of the migrations, the bundled ones you did not publish now
+  load, so the next `php artisan migrate` runs the ones skipped so far (for example
+  `add_encrypted_to_settings_table` and the PostgreSQL `timestamptz` conversion).
+- The cache key changes, so the first read after upgrading repopulates the cache. The
+  old entry expires with its TTL.
+
 ## Upgrading to 1.2
 
 Run `php artisan migrate`. It adds an `encrypted` column that records, per row,
 whether that value is encrypted, which is what makes the encryption setting safe to
-toggle. If encryption is currently enabled, the migration marks existing rows as
-encrypted so they keep reading correctly.
+toggle. The migration marks every existing row whose value decrypts with the
+application key, so those rows keep reading correctly whatever the encryption flag of
+the process running `migrate`.
 
 Forgetting the migration is not fatal. Without the column the package falls back to
 the pre-1.2 behaviour, where encryption is decided globally by the config flag.
@@ -126,7 +138,12 @@ Settings::get('site.legal_text');
 Settings::set('site.enabled', true);
 Settings::set('site.legal_text', '# Legal', 'markdown');
 Settings::set('legal_text', '# Legal'); // group = null
+Settings::set('site.max_attempts', '5', SettingType::INTEGER);
 ```
+
+The type is a `SettingType` case or its string value; custom types are strings.
+
+In tests, mock the facade as usual: `Settings::shouldReceive('get')->andReturn(...)`.
 
 ### Helper
 
@@ -171,17 +188,20 @@ are rejected, since neither has a string form that survives the round trip.
 
 ### Custom types
 
-Bind your own `SettingCaster` with an extra map. Entries override the built-ins on
-collision, and anything you do not list stays available.
+List them under `types` in `config/settings.php`. Entries override the built-ins on
+collision, and anything you do not list stays available. A class that does not
+implement `SettingCast` fails at boot.
 
 ```php
-$this->app->singleton(SettingCaster::class, fn ($app) => new SettingCaster(
-    $app,
-    ['duration' => DurationCast::class],
-));
+'types' => [
+    'duration' => DurationCast::class,
+],
 ```
 
-A cast implements `get(mixed $value): mixed` and `set(mixed $value): ?string`.
+A cast implements `get(mixed $value): mixed` and `set(mixed $value): ?string`. `get`
+receives the stored string, already decrypted, and never null: a `NULL` column reads
+as null without reaching the cast. A subclass of `StringCast` that overrides one of the
+two methods must override the other as well, or values stop round-tripping.
 
 ## Cache
 
@@ -196,8 +216,13 @@ Writes that bypass Eloquent events do not clear it. Query-builder `update`/`dele
 `upsert`, raw SQL, and direct database edits leave the snapshot stale for up to the TTL.
 Call `Settings::clearCache()` after those, or set `cache.enabled` to `false`.
 
-`cache.key` is a prefix, not the whole key. The connection name, database name and
-table are appended, so a multi-tenant application that swaps connections, or swaps the
+The cache is not a lock. A read that misses the cache while a write commits can store
+the snapshot from before the write, which then lives until the next write or the TTL.
+Inside a transaction, `get` after `set` returns the value from before the transaction
+until it commits. Use a short TTL, or disable the cache, where that matters.
+
+`cache.key` is a prefix, not the whole key. The connection name, a hash of the
+database with its host and port, and the table are appended, so a multi-tenant application that swaps connections, or swaps the
 database behind one connection, gets a separate entry per tenant instead of serving one
 tenant's settings to another. `Settings::cacheKey()` returns the key actually in use.
 
@@ -228,7 +253,9 @@ no secret and only wastes storage.
 
 Encryption uses the application key. Rotating `APP_KEY` without re-encrypting will make
 reads of encrypted rows throw, which is deliberate: failing loudly beats handing the
-application a decrypted-looking value it cannot trust.
+application a decrypted-looking value it cannot trust. The exception keeps its class
+and names the setting, so one unreadable row in `all()` or `group()` is easy to find.
+A malformed `json` value fails the same way with a `JsonException`.
 
 On a table without the marker column, the package falls back to deciding encryption
 globally from the config flag. `Settings::tracksEncryptionPerRow()` reports which mode
@@ -270,7 +297,7 @@ make check     # validate, audit, Pint, PHPStan, all tests
 ```
 
 The PostgreSQL tests read `SETTINGS_TEST_PGSQL_HOST` (and `_PORT`, `_DATABASE`,
-`_USERNAME`, `_PASSWORD`); the Compose stack sets them. Without the host they are skipped.
+`_USERNAME`, `_PASSWORD`); the Compose stack sets them. Without the host they fail instead of being skipped.
 
 ## License
 

@@ -6,6 +6,42 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Releases before 1.3.1 are described in the
 [GitHub releases and tags](https://github.com/vaslv/laravel-settings/tags).
 
+## [Unreleased]
+
+### Added
+
+- `settings.types` config key for custom setting types; a class that does not
+  implement `SettingCast` fails at boot instead of on first use.
+- `Settings::set()` and `setting()` accept a `SettingType` case as the type.
+- `@method` annotations on the `Settings` facade.
+
+### Changed
+
+- `SettingsManager` is no longer `final`, so `Settings::shouldReceive()` and
+  `Settings::spy()` work.
+- The cache key hashes the database together with its host and port instead of using
+  the database file name, so SQLite tenants in sibling directories and tenants on
+  different servers no longer share an entry. The first read after upgrading
+  repopulates the cache.
+- An unreadable row (bad ciphertext or malformed JSON) still throws
+  `DecryptException` or `JsonException`, now with the setting key in the message.
+
+### Fixed
+
+- Publishing any migration no longer stops the other bundled migrations from loading:
+  each bundled file is skipped only when the application has its own copy, and
+  `vendor:publish --tag=settings-migrations` copies only the missing ones.
+- A worker that started before `add_encrypted_to_settings_table` ran no longer keeps
+  writing ciphertext without the `encrypted` marker: a missing column is not memoised.
+- `add_encrypted_to_settings_table` marks rows by whether they decrypt with the
+  application key, not by the encryption flag of the process running `migrate`, and
+  does nothing when the column already exists.
+
+### Development
+
+- PHPStan runs at level `max`, Pint uses the strict config, an `.editorconfig` is
+  added, and the PostgreSQL tests fail instead of being skipped without a database.
+
 ## [1.3.3] - 2026-12-20
 
 ### Added
