@@ -85,6 +85,12 @@ final class Setting extends Model
         return parent::asDateTime($value)->setTimezone((string) Config::get('app.timezone', date_default_timezone_get()));
     }
 
+    protected static function booted(): void
+    {
+        self::saved(fn (self $setting) => $setting->clearSettingsCache());
+        self::deleted(fn (self $setting) => $setting->clearSettingsCache());
+    }
+
     private function clearSettingsCache(): void
     {
         /** @var SettingsManager $manager */
@@ -99,11 +105,5 @@ final class Setting extends Model
         } catch (RuntimeException) {
             $manager->clearCache();
         }
-    }
-
-    protected static function booted(): void
-    {
-        self::saved(fn (self $setting) => $setting->clearSettingsCache());
-        self::deleted(fn (self $setting) => $setting->clearSettingsCache());
     }
 }
