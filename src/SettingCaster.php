@@ -31,14 +31,26 @@ final class SettingCaster
         SettingType::MARKDOWN->value => MarkdownCast::class,
     ];
 
-    /** @param array<string, class-string<SettingCast>> $map */
+    /** @param array<mixed, mixed> $map type name => class implementing SettingCast */
     public function __construct(Container $container, array $map = [])
     {
         $this->container = $container;
 
-        if ($map !== []) {
-            $this->map = $map + $this->map;
+        // Checked here rather than on first use, so a typo in settings.types fails at
+        // boot instead of on whichever request first reads that type.
+        $custom = [];
+
+        foreach ($map as $type => $class) {
+            if (! is_string($type) || ! is_string($class) || ! is_a($class, SettingCast::class, true)) {
+                throw new InvalidArgumentException(
+                    'Setting type ['.$type.'] must map to a class implementing '.SettingCast::class.'.'
+                );
+            }
+
+            $custom[$type] = $class;
         }
+
+        $this->map = $custom + $this->map;
     }
 
     public function has(string $type): bool

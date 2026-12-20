@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Vaslv\LaravelSettings\Tests;
 
+use Illuminate\Support\Facades\Cache;
 use Vaslv\LaravelSettings\Facades\Settings;
 use Vaslv\LaravelSettings\Models\Setting;
 use Vaslv\LaravelSettings\SettingsManager;
@@ -88,6 +89,17 @@ final class EncryptionTest extends TestCase
         $this->assertFalse($row->encrypted);
         $this->assertSame('v3', $row->getRawOriginal('value'));
         $this->assertSame('v3', Settings::get('sec.rotating'));
+    }
+
+    public function test_the_cache_holds_ciphertext_not_plaintext(): void
+    {
+        $this->enableEncryption();
+        Settings::set('sec.token', 'top-secret', 'string');
+        Settings::get('sec.token');
+
+        $cached = serialize(Cache::get(Settings::cacheKey()));
+
+        $this->assertStringNotContainsString('top-secret', $cached);
     }
 
     public function test_values_are_written_as_ciphertext_when_encryption_is_on(): void

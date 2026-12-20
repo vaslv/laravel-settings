@@ -7,13 +7,21 @@ namespace Vaslv\LaravelSettings;
 use Illuminate\Cache\CacheManager;
 use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Illuminate\Contracts\Config\Repository as ConfigRepository;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Contracts\Encryption\Encrypter;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
 use InvalidArgumentException;
+use JsonException;
 use Vaslv\LaravelSettings\Models\Setting;
 
-final class SettingsManager
+/**
+ * Not final, so `Settings::shouldReceive()` and `Settings::spy()` can mock it.
+ */
+class SettingsManager
 {
+    private const UNTRACKED_RECHECK_SECONDS = 60;
+
     private CacheRepository $cache;
 
     private SettingCaster $caster;
@@ -23,6 +31,8 @@ final class SettingsManager
     private Encrypter $encrypter;
 
     private ?bool $tracksEncryptionPerRow = null;
+
+    private ?int $untrackedSince = null;
 
     public function __construct(
         CacheManager $cache,
@@ -50,16 +60,29 @@ final class SettingsManager
      */
     public function cacheKey(): string
     {
-        $base = (string) $this->config->get('settings.cache.key', 'settings');
-        $connection = (string) $this->config->get('database.default', 'default');
-        $table = (string) $this->config->get('settings.table', 'settings');
+        $base = $this->configString('settings.cache.key', 'settings');
+        $connection = $this->configString('database.default', 'default');
+        $table = $this->configString('settings.table', 'settings');
 
         return implode(':', [$base, $connection, $this->databaseName($connection), $table]);
     }
 
     public function castValue(string $type, ?string $value, bool $encrypted = false): mixed
     {
-        return $this->getCastValue($type, $value, $encrypted);
+        $rawValue = $this->decryptIfNeeded($value, $encrypted);
+
+        // A NULL column means "no value", whatever the declared type says. Handing it
+        // to a cast would turn it into '' for strings, false for booleans and 0 for
+        // numbers, so null could never survive a round trip.
+        if ($rawValue === null) {
+            return null;
+        }
+
+        if (! $this->caster->has($type)) {
+            return $rawValue;
+        }
+
+        return $this->caster->resolve($type)->get($rawValue);
     }
 
     public function clearCache(): void
@@ -69,10 +92,11 @@ final class SettingsManager
         // left behind, otherwise re-enabling the cache resurrects a stale snapshot.
         $this->cache->forget($this->cacheKey());
 
-        // The manager is a singleton, so the schema probe is memoised for the life of
-        // the request. Drop it here too, otherwise a migration that runs in the same
-        // process keeps being invisible.
+        // The manager is a singleton, so a positive schema probe is memoised for the
+        // life of the process. Drop it here too, so a rollback in the same process is
+        // seen.
         $this->tracksEncryptionPerRow = null;
+        $this->untrackedSince = null;
     }
 
     public function get(string $key, mixed $default = null): mixed
@@ -83,11 +107,7 @@ final class SettingsManager
             return $default;
         }
 
-        return $this->getCastValue(
-            $settings[$key]['type'],
-            $settings[$key]['value'],
-            $settings[$key]['encrypted']
-        );
+        return $this->castRow($key, $settings[$key]);
     }
 
     /** @return array<string, mixed> */
@@ -116,10 +136,11 @@ final class SettingsManager
         return array_key_exists($key, $settings);
     }
 
-    public function set(string $key, mixed $value, ?string $type = null): void
+    public function set(string $key, mixed $value, SettingType|string|null $type = null): void
     {
         $setting = Setting::query()->where('key', $key)->first();
 
+        $type = $type instanceof SettingType ? $type->value : $type;
         $type = $type ?? $setting->type ?? $this->inferType($value);
         $group = $setting->group ?? $this->inferGroup($key);
 
@@ -146,18 +167,36 @@ final class SettingsManager
      * Whether the table carries the per-row encryption marker. False on an install
      * that has upgraded the package but not yet run the migration; every encryption
      * decision then falls back to the global config flag, as it did before.
+     *
+     * A positive answer is memoised for good, a negative one for a minute. A
+     * long-lived worker that booted before the migration would otherwise keep writing
+     * ciphertext without the marker, and every other process would then hand that
+     * ciphertext back as the value.
      */
     public function tracksEncryptionPerRow(): bool
     {
-        if ($this->tracksEncryptionPerRow !== null) {
-            return $this->tracksEncryptionPerRow;
+        if ($this->tracksEncryptionPerRow === true) {
+            return true;
+        }
+
+        if ($this->untrackedSince !== null && Carbon::now()->getTimestamp() - $this->untrackedSince < self::UNTRACKED_RECHECK_SECONDS) {
+            return false;
         }
 
         $model = new Setting;
 
-        return $this->tracksEncryptionPerRow = $model->getConnection()
+        $tracks = $model->getConnection()
             ->getSchemaBuilder()
             ->hasColumn($model->getTable(), 'encrypted');
+
+        if ($tracks) {
+            $this->tracksEncryptionPerRow = true;
+            $this->untrackedSince = null;
+        } else {
+            $this->untrackedSince = Carbon::now()->getTimestamp();
+        }
+
+        return $tracks;
     }
 
     /** @return array<string, array{group: string|null, type: string, encrypted: bool, value: string|null}> */
@@ -167,7 +206,14 @@ final class SettingsManager
             return $this->loadAllRaw();
         }
 
-        $ttl = (int) $this->config->get('settings.cache.ttl', 3600);
+        $ttl = $this->config->get('settings.cache.ttl', 3600);
+
+        // Coerced like a plain (int) cast, so env() values and null keep working.
+        if ($ttl !== null && ! is_scalar($ttl)) {
+            throw new InvalidArgumentException('Configuration value for key [settings.cache.ttl] must be a number.');
+        }
+
+        $ttl = (int) $ttl;
 
         return $this->cache->remember($this->cacheKey(), $ttl, function (): array {
             return $this->loadAllRaw();
@@ -180,16 +226,29 @@ final class SettingsManager
      */
     private function castMany(array $settings): array
     {
-        return array_map(function (array $item): mixed {
-            return $this->getCastValue($item['type'], $item['value'], $item['encrypted']);
-        }, $settings);
+        $values = [];
+
+        foreach ($settings as $key => $item) {
+            $values[$key] = $this->castRow($key, $item);
+        }
+
+        return $values;
     }
 
-    private function databaseName(string $connection): string
+    /**
+     * The failure keeps its class, so code that catches DecryptException or
+     * JsonException still does, but the message names the setting: otherwise one
+     * unreadable row in all() or group() gives no hint which one it is.
+     *
+     * @param  array{group: string|null, type: string, encrypted: bool, value: string|null}  $item
+     */
+    private function castRow(string $key, array $item): mixed
     {
-        $database = (string) $this->config->get("database.connections.{$connection}.database", '');
-
-        return (string) preg_replace('/[^A-Za-z0-9_.-]+/', '_', basename($database));
+        try {
+            return $this->castValue($item['type'], $item['value'], $item['encrypted']);
+        } catch (DecryptException|JsonException $e) {
+            throw new ($e::class)("Setting [{$key}] cannot be read: {$e->getMessage()}", (int) $e->getCode(), $e);
+        }
     }
 
     /**
@@ -197,31 +256,53 @@ final class SettingsManager
      * Toggling settings.encryption.enabled therefore only changes how NEW writes are
      * stored; rows already on disk keep being read the way they were written.
      */
+    /**
+     * Coerced like a plain (string) cast, so env() values that resolve to null or a
+     * number keep working; only arrays and objects, which never made sense, throw.
+     */
+    private function configString(string $key, string $default): string
+    {
+        $value = $this->config->get($key, $default);
+
+        if ($value !== null && ! is_scalar($value)) {
+            throw new InvalidArgumentException("Configuration value for key [{$key}] must be a string.");
+        }
+
+        return (string) $value;
+    }
+
+    /**
+     * The database and the server it lives on, hashed. A file name alone is shared by
+     * SQLite tenants in sibling directories, and a database name alone by tenants on
+     * different servers behind one connection name.
+     */
+    private function databaseName(string $connection): string
+    {
+        $config = $this->config->get("database.connections.{$connection}");
+        $config = is_array($config) ? $config : [];
+
+        $identity = json_encode([
+            $config['host'] ?? null,
+            $config['port'] ?? null,
+            $config['database'] ?? null,
+        ], JSON_THROW_ON_ERROR);
+
+        return substr(sha1($identity), 0, 16);
+    }
+
     private function decryptIfNeeded(?string $value, bool $encrypted): ?string
     {
         if (! $encrypted || $value === null || $value === '') {
             return $value;
         }
 
-        return (string) $this->encrypter->decrypt($value, false);
-    }
+        $plain = $this->encrypter->decrypt($value, false);
 
-    private function getCastValue(string $type, ?string $value, bool $encrypted): mixed
-    {
-        $rawValue = $this->decryptIfNeeded($value, $encrypted);
-
-        // A NULL column means "no value", whatever the declared type says. Handing it
-        // to a cast would turn it into '' for strings, false for booleans and 0 for
-        // numbers, so null could never survive a round trip.
-        if ($rawValue === null) {
-            return null;
+        if (! is_string($plain)) {
+            throw new DecryptException('The decrypted payload is not a string.');
         }
 
-        if (! $this->caster->has($type)) {
-            return $rawValue;
-        }
-
-        return $this->caster->resolve($type)->get($rawValue);
+        return $plain;
     }
 
     private function inferGroup(string $key): ?string
@@ -265,10 +346,10 @@ final class SettingsManager
             ? ['key', 'group', 'type', 'encrypted', 'value']
             : ['key', 'group', 'type', 'value'];
 
-        return Setting::query()
-            ->get($columns)
-            ->keyBy('key')
-            ->map(fn (Setting $setting): array => [
+        $rows = [];
+
+        foreach (Setting::query()->get($columns) as $setting) {
+            $rows[$setting->key] = [
                 'group' => $setting->group,
                 'type' => $setting->type,
                 // Without the marker column the global switch is the only signal there
@@ -277,8 +358,10 @@ final class SettingsManager
                     ? (bool) $setting->encrypted
                     : $this->isEncryptionEnabled(),
                 'value' => $setting->value,
-            ])
-            ->all();
+            ];
+        }
+
+        return $rows;
     }
 
     private function shouldEncrypt(?string $plainValue): bool

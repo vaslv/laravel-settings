@@ -9,7 +9,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Config;
+use InvalidArgumentException;
 use RuntimeException;
+use UnexpectedValueException;
 use Vaslv\LaravelSettings\SettingsManager;
 
 /**
@@ -19,6 +21,11 @@ use Vaslv\LaravelSettings\SettingsManager;
  * @property string $type
  * @property bool $encrypted
  * @property string|null $value
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ *
+ * Bulk queries (`Setting::query()->update()`, `delete()`, `insert()`) fire no model
+ * events, so they leave the settings cache stale: call Settings::clearCache() after.
  */
 final class Setting extends Model
 {
@@ -52,7 +59,13 @@ final class Setting extends Model
 
     public function getTable(): string
     {
-        return (string) Config::get('settings.table', 'settings');
+        $table = Config::get('settings.table', 'settings');
+
+        if ($table !== null && ! is_scalar($table)) {
+            throw new InvalidArgumentException('Configuration value for key [settings.table] must be a string.');
+        }
+
+        return (string) $table;
     }
 
     /**
@@ -69,7 +82,13 @@ final class Setting extends Model
             ? (bool) $this->attributes['encrypted']
             : (bool) Config::get('settings.encryption.enabled', false);
 
-        return $manager->castValue($this->type, $this->attributes['value'] ?? null, $encrypted);
+        $value = $this->attributes['value'] ?? null;
+
+        if ($value !== null && ! is_string($value)) {
+            throw new UnexpectedValueException("Setting [{$this->key}] has a non-string value column.");
+        }
+
+        return $manager->castValue($this->type, $value, $encrypted);
     }
 
     /**
@@ -82,7 +101,13 @@ final class Setting extends Model
      */
     protected function asDateTime($value)
     {
-        return parent::asDateTime($value)->setTimezone((string) Config::get('app.timezone', date_default_timezone_get()));
+        $zone = Config::get('app.timezone', date_default_timezone_get());
+
+        if ($zone !== null && ! is_scalar($zone)) {
+            throw new InvalidArgumentException('Configuration value for key [app.timezone] must be a string.');
+        }
+
+        return parent::asDateTime($value)->setTimezone((string) $zone);
     }
 
     protected static function booted(): void

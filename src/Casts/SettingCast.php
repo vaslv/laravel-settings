@@ -6,6 +6,10 @@ namespace Vaslv\LaravelSettings\Casts;
 
 interface SettingCast
 {
+    /**
+     * Receives the stored string, already decrypted. The manager never passes null:
+     * a NULL column reads as null without reaching the cast.
+     */
     public function get(mixed $value): mixed;
 
     /**

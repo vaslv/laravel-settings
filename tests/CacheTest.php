@@ -19,7 +19,12 @@ final class CacheTest extends TestCase
 
         DB::beginTransaction();
         Settings::set('site.title', 'rolled-back');
+
+        // An immediate eviction would show here; a deferred one has not run yet.
+        $this->assertTrue(Cache::has(Settings::cacheKey()));
         DB::rollBack();
+
+        $this->assertTrue(Cache::has(Settings::cacheKey()));
 
         // The eviction was queued on commit, which never came, so the snapshot that
         // was correct all along is still there and still correct.
@@ -58,6 +63,24 @@ final class CacheTest extends TestCase
         // The guard used to return early here, so the stale snapshot survived and came
         // back the moment caching was switched on again.
         $this->assertFalse(Cache::has(Settings::cacheKey()));
+    }
+
+    public function test_config_values_from_an_unset_env_variable_keep_working(): void
+    {
+        // `env('SETTINGS_CACHE_TTL')` and friends resolve to null when the variable is
+        // unset; that worked before and must not start throwing on every read.
+        $this->app['config']->set('settings.cache.ttl', null);
+        $this->app['config']->set('settings.cache.key', null);
+
+        Settings::set('site.other', 'Other');
+        $this->assertSame('Other', Settings::get('site.other'));
+
+        $this->app['config']->set('settings.cache.ttl', '3600');
+
+        Settings::set('site.title', 'Site');
+
+        $this->assertSame('Site', Settings::get('site.title'));
+        $this->assertStringStartsWith(':testing:', Settings::cacheKey());
     }
 
     public function test_deleting_a_model_busts_the_cache(): void
@@ -109,10 +132,38 @@ final class CacheTest extends TestCase
         $this->app['config']->set('database.connections.testing.database', '/var/data/tenant_42.sqlite');
 
         // Swapping the database behind one connection is how most tenancy packages
-        // work, so the database name has to be part of the key too.
+        // work, so the database has to be part of the key too.
         $scoped = Settings::cacheKey();
         $this->assertNotSame($base, $scoped);
-        $this->assertStringContainsString('tenant_42.sqlite', $scoped);
+
+        // SQLite tenants usually share the file name and differ by directory.
+        $this->app['config']->set('database.connections.testing.database', '/var/data/tenant_43.sqlite');
+        $this->assertNotSame($scoped, Settings::cacheKey());
+        $this->app['config']->set('database.connections.testing.database', '/var/data/42/database.sqlite');
+        $sibling = Settings::cacheKey();
+        $this->app['config']->set('database.connections.testing.database', '/var/data/43/database.sqlite');
+        $this->assertNotSame($sibling, Settings::cacheKey());
+
+        // The same database name on another server is another tenant as well.
+        $this->app['config']->set('database.connections.testing.host', 'db-2');
+        $this->assertNotSame($sibling, Settings::cacheKey());
+        $this->app['config']->set('database.connections.testing.host', null);
+
+        $this->app['config']->set('database.connections.testing.database', '/var/data/42/database.sqlite');
+        $this->assertSame($sibling, Settings::cacheKey());
+    }
+
+    public function test_the_snapshot_expires_after_the_configured_ttl(): void
+    {
+        $this->app['config']->set('settings.cache.ttl', 60);
+        Settings::set('site.title', 'Site');
+        Settings::get('site.title');
+
+        $this->travel(59)->seconds();
+        $this->assertTrue(Cache::has(Settings::cacheKey()));
+
+        $this->travel(2)->seconds();
+        $this->assertFalse(Cache::has(Settings::cacheKey()));
     }
 
     public function test_writes_through_the_manager_invalidate_the_cached_snapshot(): void

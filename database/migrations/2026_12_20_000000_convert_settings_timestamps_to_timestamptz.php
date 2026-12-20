@@ -13,10 +13,11 @@ use Illuminate\Support\Facades\Schema;
  * `timestamp without time zone`. A value of that type means nothing without knowing
  * the zone it was written in, so convert it to `timestamptz` once, explicitly.
  *
- * Eloquent formats these columns from Carbon in the application time zone and sends
- * them without an offset, so the stored wall clock is in config('app.timezone'). That
- * zone is named in the conversion instead of trusting the session default, which may
- * differ from it. Other drivers have no naive type to fix and are left alone.
+ * Releases before 1.3.2 had Eloquent format these columns from Carbon in the
+ * application time zone and send them without an offset, so the stored wall clock is
+ * in config('app.timezone'). That zone is named in the conversion instead of trusting
+ * the session default, which may differ from it. Other drivers have no naive type to
+ * fix and are left alone.
  */
 return new class extends Migration
 {
@@ -30,8 +31,9 @@ return new class extends Migration
 
     public function down(): void
     {
-        // Intentionally empty: converting back would reintroduce a forbidden type, and
-        // the previous release reads and writes `timestamptz` columns as before.
+        // Intentionally empty: converting back would reintroduce a forbidden type. An
+        // earlier release still runs on the converted columns, but writes them without
+        // an offset, so its values land in the session zone (see the README).
     }
 
     public function up(): void
@@ -77,7 +79,9 @@ return new class extends Migration
             // PostgreSQL 12+ changes the type without rewriting the table.
             $connection->statement("SET LOCAL TIME ZONE 'UTC'");
 
-            if ($connection->selectOne("SELECT current_setting('TimeZone') AS zone")->zone !== 'UTC') {
+            $session = (array) $connection->selectOne("SELECT current_setting('TimeZone') AS zone");
+
+            if (($session['zone'] ?? null) !== 'UTC') {
                 throw new RuntimeException('Could not switch the session to UTC; settings timestamps were not converted.');
             }
 
@@ -117,12 +121,24 @@ return new class extends Migration
 
     private function tableName(): string
     {
-        return (string) Config::get('settings.table', 'settings');
+        $table = Config::get('settings.table', 'settings');
+
+        if ($table !== null && ! is_scalar($table)) {
+            throw new InvalidArgumentException('Configuration value for key [settings.table] must be a string.');
+        }
+
+        return (string) $table;
     }
 
     private function writeTimeZone(): string
     {
-        $zone = (string) Config::get('app.timezone', 'UTC');
+        $zone = Config::get('app.timezone', 'UTC');
+
+        if ($zone !== null && ! is_scalar($zone)) {
+            throw new InvalidArgumentException('Configuration value for key [app.timezone] must be a string.');
+        }
+
+        $zone = (string) $zone;
 
         // Fails loudly on a zone PHP does not know, before it reaches the DDL.
         return (new DateTimeZone($zone))->getName();

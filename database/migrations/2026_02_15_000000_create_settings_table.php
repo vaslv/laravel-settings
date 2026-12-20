@@ -28,6 +28,12 @@ return new class extends Migration
 
     private function tableName(): string
     {
-        return (string) Config::get('settings.table', 'settings');
+        $table = Config::get('settings.table', 'settings');
+
+        if ($table !== null && ! is_scalar($table)) {
+            throw new InvalidArgumentException('Configuration value for key [settings.table] must be a string.');
+        }
+
+        return (string) $table;
     }
 };

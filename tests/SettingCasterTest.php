@@ -10,6 +10,7 @@ use Vaslv\LaravelSettings\Casts\StringCast;
 use Vaslv\LaravelSettings\Facades\Settings;
 use Vaslv\LaravelSettings\Models\Setting;
 use Vaslv\LaravelSettings\SettingCaster;
+use Vaslv\LaravelSettings\SettingsManager;
 use Vaslv\LaravelSettings\SettingType;
 
 final class SettingCasterTest extends TestCase
@@ -29,6 +30,27 @@ final class SettingCasterTest extends TestCase
         $caster = new SettingCaster($this->app, [SettingType::STRING->value => ReversedCast::class]);
 
         $this->assertInstanceOf(ReversedCast::class, $caster->resolve(SettingType::STRING->value));
+    }
+
+    public function test_a_map_entry_that_is_not_a_cast_fails_at_construction(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('[color]');
+
+        new SettingCaster($this->app, ['color' => self::class]);
+    }
+
+    public function test_custom_types_can_be_registered_through_config(): void
+    {
+        $this->app['config']->set('settings.types', ['slug' => StringCast::class]);
+        $this->app->forgetInstance(SettingCaster::class);
+        $this->app->forgetInstance(SettingsManager::class);
+        Settings::clearResolvedInstances();
+
+        Settings::set('site.slug', 'home', 'slug');
+
+        $this->assertSame('home', Settings::get('site.slug'));
+        $this->assertSame('slug', Setting::query()->where('key', 'site.slug')->value('type'));
     }
 
     public function test_every_enum_case_resolves_to_a_cast(): void
