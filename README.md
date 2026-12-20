@@ -1,5 +1,11 @@
 # Laravel Settings
 
+[![Packagist Version](https://img.shields.io/packagist/v/vaslv/laravel-settings)](https://packagist.org/packages/vaslv/laravel-settings)
+[![CI](https://github.com/vaslv/laravel-settings/actions/workflows/compatibility.yml/badge.svg)](https://github.com/vaslv/laravel-settings/actions/workflows/compatibility.yml)
+[![Plumb score](https://plumbphp.dev/badges/vaslv/laravel-settings/composite.svg)](https://plumbphp.dev/vaslv/laravel-settings)
+![Laravel](https://img.shields.io/badge/Laravel-12%20%7C%2013-FF2D20)
+![PHP](https://img.shields.io/badge/PHP-8.2%2B-777BB4)
+
 Reusable Laravel package for storing typed settings in the database with caching and a clean API.
 
 ## Requirements
