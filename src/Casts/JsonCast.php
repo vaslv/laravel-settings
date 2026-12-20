@@ -28,7 +28,7 @@ final class JsonCast extends AbstractCast
      *
      * @throws JsonException
      */
-    public function set(mixed $value): ?string
+    public function set(mixed $value): string
     {
         return json_encode($value, JSON_THROW_ON_ERROR);
     }

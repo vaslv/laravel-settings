@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Vaslv\LaravelSettings;
 
 use Illuminate\Cache\CacheManager;
-use Illuminate\Cache\Repository as CacheRepository;
+use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Illuminate\Contracts\Encryption\Encrypter;
 use Illuminate\Support\Arr;
@@ -120,8 +120,8 @@ final class SettingsManager
     {
         $setting = Setting::query()->where('key', $key)->first();
 
-        $type = $type ?? $setting?->type ?? $this->inferType($value);
-        $group = $setting?->group ?? $this->inferGroup($key);
+        $type = $type ?? $setting->type ?? $this->inferType($value);
+        $group = $setting->group ?? $this->inferGroup($key);
 
         $plainValue = $this->toRawValue($type, $value);
         $encrypted = $this->shouldEncrypt($plainValue);
@@ -174,7 +174,10 @@ final class SettingsManager
         });
     }
 
-    /** @param array<string, array{group: string|null, type: string, encrypted: bool, value: string|null}> $settings */
+    /**
+     * @param  array<string, array{group: string|null, type: string, encrypted: bool, value: string|null}>  $settings
+     * @return array<string, mixed>
+     */
     private function castMany(array $settings): array
     {
         return array_map(function (array $item): mixed {

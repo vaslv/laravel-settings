@@ -22,8 +22,7 @@ use Vaslv\LaravelSettings\SettingsManager;
  */
 final class Setting extends Model
 {
-    // Property form, not the casts() method: the method was added in Laravel 11 and
-    // this package still supports Laravel 10.
+    /** @var array<string, string> */
     protected $casts = [
         'encrypted' => 'boolean',
     ];
