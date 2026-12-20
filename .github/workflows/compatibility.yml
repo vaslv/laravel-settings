@@ -4,6 +4,9 @@ on:
   pull_request:
   push:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -14,16 +17,45 @@ jobs:
           - php: '8.2'
             laravel: '^12.0'
             testbench: '^10.0'
+            composer_flags: '--prefer-lowest'
+          - php: '8.2'
+            laravel: '^12.0'
+            testbench: '^10.0'
+            composer_flags: ''
           - php: '8.3'
             laravel: '^13.0'
             testbench: '^11.0'
+            composer_flags: ''
+
+    # The timestamptz migration and the Setting date format only act on PostgreSQL.
+    # The tests give the session a zone different from the application one on purpose.
+    services:
+      postgres:
+        image: postgres:19-alpine
+        env:
+          POSTGRES_DB: settings_test
+          POSTGRES_PASSWORD: secret
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 3s
+          --health-timeout 5s
+          --health-retries 30
+
+    env:
+      SETTINGS_TEST_PGSQL_HOST: 127.0.0.1
+      SETTINGS_TEST_PGSQL_PASSWORD: secret
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
         with:
           coverage: none
+          extensions: pdo_pgsql
           php-version: ${{ matrix.php }}
 
       # Pint is not run in CI; its versions without the advisory
@@ -32,6 +64,6 @@ jobs:
 
       - run: composer require --dev --no-interaction --no-update "laravel/framework:${{ matrix.laravel }}" "orchestra/testbench:${{ matrix.testbench }}"
 
-      - run: composer update --prefer-dist --no-interaction --with-all-dependencies
+      - run: composer update --prefer-dist --no-interaction --with-all-dependencies ${{ matrix.composer_flags }}
 
       - run: composer test
