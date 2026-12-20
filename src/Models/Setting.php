@@ -43,6 +43,23 @@ final class Setting extends Model
     ];
 
     /**
+     * An encrypted row's value is ciphertext; leaving it out keeps it from being
+     * logged or sent to a client by toArray() or toJson(). Read it with getValue().
+     *
+     * @return array<string, mixed>
+     */
+    public function attributesToArray(): array
+    {
+        $attributes = parent::attributesToArray();
+
+        if ((bool) ($attributes['encrypted'] ?? false)) {
+            unset($attributes['value']);
+        }
+
+        return $attributes;
+    }
+
+    /**
      * On PostgreSQL the timestamps are `timestamptz`, which reads a value without an
      * offset in the session time zone rather than the application one. Sending the
      * offset stores the same instant whatever the session zone is. Other drivers keep

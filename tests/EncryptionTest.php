@@ -91,6 +91,22 @@ final class EncryptionTest extends TestCase
         $this->assertSame('v3', Settings::get('sec.rotating'));
     }
 
+    public function test_serialising_a_model_leaves_out_the_ciphertext(): void
+    {
+        $this->enableEncryption();
+        Settings::set('sec.token', 'top-secret', 'string');
+        $this->disableEncryption();
+        Settings::set('site.title', 'Site', 'string');
+
+        $encrypted = Setting::query()->where('key', 'sec.token')->firstOrFail();
+        $plain = Setting::query()->where('key', 'site.title')->firstOrFail();
+
+        $this->assertArrayNotHasKey('value', $encrypted->toArray());
+        $this->assertStringNotContainsString((string) $encrypted->getRawOriginal('value'), $encrypted->toJson());
+        $this->assertSame('top-secret', $encrypted->getValue());
+        $this->assertSame('Site', $plain->toArray()['value']);
+    }
+
     public function test_the_cache_holds_ciphertext_not_plaintext(): void
     {
         $this->enableEncryption();
