@@ -15,7 +15,7 @@ return new class extends Migration
 {
     public function down(): void
     {
-        if (! Schema::hasColumn($this->tableName(), 'encrypted')) {
+        if (! Schema::hasTable($this->tableName()) || ! Schema::hasColumn($this->tableName(), 'encrypted')) {
             return;
         }
 
@@ -27,8 +27,9 @@ return new class extends Migration
     public function up(): void
     {
         // An application that once published only some of the migrations may have
-        // added the column itself; the bundled file now loads there too.
-        if (Schema::hasColumn($this->tableName(), 'encrypted')) {
+        // added the column itself, or have its own create migration dated after this
+        // one; the bundled file now loads there too.
+        if (! Schema::hasTable($this->tableName()) || Schema::hasColumn($this->tableName(), 'encrypted')) {
             return;
         }
 

@@ -121,6 +121,13 @@ final class EncryptionUpgradeTest extends TestCase
         $migration->down();
         $migration->down();
         $this->assertFalse(Schema::hasColumn('settings', 'encrypted'));
+
+        // A published create migration dated after this one runs later on a fresh
+        // database; until then there is no table to alter.
+        Schema::drop('settings');
+        $migration->up();
+        $migration->down();
+        $this->assertFalse(Schema::hasTable('settings'));
     }
 
     /** @return array<int, string> */

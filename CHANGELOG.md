@@ -6,7 +6,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Releases before 1.3.1 are described in the
 [GitHub releases and tags](https://github.com/vaslv/laravel-settings/tags).
 
-## [Unreleased]
+## [1.4.0] - 2026-12-20
 
 ### Added
 
@@ -35,7 +35,7 @@ Releases before 1.3.1 are described in the
   writing ciphertext without the `encrypted` marker: a missing column is not memoised.
 - `add_encrypted_to_settings_table` marks rows by whether they decrypt with the
   application key, not by the encryption flag of the process running `migrate`, and
-  does nothing when the column already exists.
+  does nothing when the column already exists or the table does not exist yet.
 
 ### Development
 
