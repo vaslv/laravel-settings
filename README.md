@@ -73,6 +73,22 @@ zone that differs from `app.timezone` no longer shifts them, and reads them back
 without an offset, which PostgreSQL reads in the session zone: correct when the
 connection's `timezone` matches `app.timezone`.
 
+## Upgrading to 2.0
+
+2.0 changes only behaviour on invalid input; the schema and stored data are unchanged,
+so no migration is needed.
+
+- Writes that a type cannot represent throw `InvalidArgumentException` (see
+  [Supported Types](#supported-types)). Before, `integer` stored `"abc"` and `""` as
+  `0`, `boolean` stored `"maybe"` as false, and `string` stored `true` as `"1"`. Check
+  writes that come straight from form input: an empty field is `""`, which `integer`
+  and `float` now reject, so convert it to `null` first.
+- Corrupt stored values throw `UnexpectedValueException` on read instead of reading as
+  `0`, `0.0` or `false`.
+- `Setting::toArray()` and `toJson()` no longer include `value` for encrypted rows.
+- `SettingCast::get()` takes `string` instead of `mixed`. Custom casts that declare
+  `mixed` keep working; code that calls a cast's `get()` directly must pass a string.
+
 ## Upgrading to 1.4
 
 Nothing is required. Two things happen on their own:
@@ -178,9 +194,23 @@ as the stored string, which keeps existing data readable.
 returns null rather than `''`, `false`, or `0`. The one exception is `json`, where null
 is a value in its own right and is stored as the string `null`.
 
+Writes that the type cannot represent throw `InvalidArgumentException` instead of being
+coerced:
+
+| Type | Accepted | Rejected, for example |
+|---|---|---|
+| `integer` | int; whole-number float; integer string (`" 42 "`) | `"abc"`, `""`, `1.5`, `"1.5"`, `true` |
+| `float` | int, float, numeric string | `"abc"`, `""`, `true` |
+| `boolean` | see below | `"maybe"`, `2`, `1.0`, arrays |
+| `string`, `html`, `markdown` | string, int, float, `Stringable` | `true`, `false`, arrays, other objects |
+
+A stored value the type cannot read (edited by hand, or written under another type)
+throws `UnexpectedValueException` naming the setting, instead of reading as `0` or
+`false`.
+
 `boolean` reads and writes agree on what counts as true: `true`, `1`, `"1"`, `"true"`,
-`"on"`, `"yes"`. Everything else is false, including the string `"false"`. Register a
-custom cast if you need different rules.
+`"on"`, `"yes"`. False is `false`, `0`, `"0"`, `"false"`, `"off"`, `"no"` and `""`.
+Anything else is rejected. Register a custom cast if you need different rules.
 
 `float` keeps full precision. Values are stored in the shortest form that casts back to
 the identical float, so nothing is truncated to 14 significant digits. `NAN` and `INF`
@@ -198,7 +228,7 @@ implement `SettingCast` fails at boot.
 ],
 ```
 
-A cast implements `get(mixed $value): mixed` and `set(mixed $value): ?string`. `get`
+A cast implements `get(string $value): mixed` and `set(mixed $value): ?string`. `get`
 receives the stored string, already decrypted, and never null: a `NULL` column reads
 as null without reaching the cast. A subclass of `StringCast` that overrides one of the
 two methods must override the other as well, or values stop round-tripping.
@@ -273,7 +303,8 @@ any release.
 - `SettingCaster` (constructor with a custom type map, `has`, `resolve`), the
   `Casts\SettingCast` interface, `Casts\AbstractCast` and `Casts\StringCast` for
   extension, and the `SettingType` enum.
-- The `Models\Setting` model and its columns.
+- The `Models\Setting` model and its columns. `toArray()` and `toJson()` leave out
+  `value` on encrypted rows; read it with `getValue()`.
 - The `config/settings.php` keys, the publish tags `settings-config` and
   `settings-migrations`, and the migrations' effect on the schema.
 

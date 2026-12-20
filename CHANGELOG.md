@@ -6,6 +6,22 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Releases before 1.3.1 are described in the
 [GitHub releases and tags](https://github.com/vaslv/laravel-settings/tags).
 
+## [2.0.0] - 2026-12-20
+
+### Changed
+
+- **Breaking:** writes a type cannot represent throw `InvalidArgumentException`
+  instead of being coerced: `integer` rejects `"abc"`, `""`, `1.5` and booleans;
+  `float` rejects non-numeric values; `boolean` rejects anything outside its true and
+  false spellings; `string`, `html` and `markdown` reject booleans, arrays and
+  objects without `__toString`.
+- **Breaking:** a stored `integer`, `float` or `boolean` value that does not parse
+  throws `UnexpectedValueException` naming the setting instead of reading as `0`,
+  `0.0` or `false`.
+- **Breaking:** `Setting::toArray()` and `toJson()` leave out `value` on encrypted
+  rows.
+- **Breaking:** `SettingCast::get()` takes `string` instead of `mixed`.
+
 ## [1.4.0] - 2026-12-20
 
 ### Added
