@@ -1,0 +1,36 @@
+name: laravel-settings
+
+# Isolated test stack for the package: PostgreSQL for the timestamptz tests and a
+# PHP container for Composer, PHPUnit, Pint and PHPStan. No ports are published.
+services:
+  postgres:
+    image: postgres:19-alpine
+    environment:
+      POSTGRES_DB: settings_test
+      POSTGRES_PASSWORD: secret
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+  php:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+      args:
+        PHP_VERSION: ${PHP_VERSION:-8.4}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SETTINGS_TEST_PGSQL_HOST: postgres
+      SETTINGS_TEST_PGSQL_PASSWORD: secret
+    volumes:
+      - .:/app
+      - composer-cache:/composer
+    working_dir: /app
+    command: ["sleep", "infinity"]
+
+volumes:
+  composer-cache:

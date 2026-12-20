@@ -58,7 +58,9 @@ jobs:
           extensions: pdo_pgsql
           php-version: ${{ matrix.php }}
 
-      # Pint is not run in CI; its versions without the advisory
+      - run: composer validate --strict
+
+      # Pint runs in the analyse job only; its versions without the advisory
       # GHSA-x3fj-vxgr-g763 need PHP 8.3, so Composer cannot install it on PHP 8.2.
       - run: composer remove --dev --no-interaction --no-update laravel/pint
 
@@ -67,3 +69,25 @@ jobs:
       - run: composer update --prefer-dist --no-interaction --with-all-dependencies ${{ matrix.composer_flags }}
 
       - run: composer test
+
+  # Static analysis on one PHP with the highest dependencies: PHPStan's verdicts depend
+  # on the installed library versions, so the test matrix would only add noise.
+  analyse:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          coverage: none
+          php-version: '8.4'
+
+      - run: composer update --prefer-dist --no-interaction
+
+      - run: composer audit
+
+      - run: composer lint:test
+
+      - run: composer analyse
