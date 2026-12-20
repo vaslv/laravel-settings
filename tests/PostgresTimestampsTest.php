@@ -143,8 +143,10 @@ final class PostgresTimestampsTest extends TestCase
 
     protected function setUp(): void
     {
+        // A missing database fails rather than skips: a skipped suite reads as green
+        // while the one driver with real time zone handling goes untested.
         if (getenv('SETTINGS_TEST_PGSQL_HOST') === false) {
-            $this->markTestSkipped('Set SETTINGS_TEST_PGSQL_HOST to run the PostgreSQL tests.');
+            $this->fail('Set SETTINGS_TEST_PGSQL_HOST (or run `make test`) to run the PostgreSQL tests.');
         }
 
         $this->previousPhpZone = date_default_timezone_get();
