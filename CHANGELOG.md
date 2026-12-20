@@ -6,7 +6,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Releases before 1.3.1 are described in the
 [GitHub releases and tags](https://github.com/vaslv/laravel-settings/tags).
 
-## [Unreleased]
+## [1.3.3] - 2026-12-20
 
 ### Added
 
@@ -45,5 +45,6 @@ Releases before 1.3.1 are described in the
   deprecated `cacheResult` option is dropped from `phpunit.xml.dist`.
   Nothing changes for consumers.
 
+[1.3.3]: https://github.com/vaslv/laravel-settings/compare/1.3.2...1.3.3
 [1.3.2]: https://github.com/vaslv/laravel-settings/compare/1.3.1...1.3.2
 [1.3.1]: https://github.com/vaslv/laravel-settings/compare/1.3.0...1.3.1
