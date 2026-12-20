@@ -105,6 +105,12 @@ final class EncryptionTest extends TestCase
         $this->assertStringNotContainsString((string) $encrypted->getRawOriginal('value'), $encrypted->toJson());
         $this->assertSame('top-secret', $encrypted->getValue());
         $this->assertSame('Site', $plain->toArray()['value']);
+
+        // Hiding the marker, or not selecting it, must not expose the value either.
+        $this->assertArrayNotHasKey('value', $encrypted->makeHidden('encrypted')->toArray());
+        $this->enableEncryption();
+        $partial = Setting::query()->select(['key', 'value'])->where('key', 'sec.token')->firstOrFail();
+        $this->assertArrayNotHasKey('value', $partial->toArray());
     }
 
     public function test_the_cache_holds_ciphertext_not_plaintext(): void

@@ -45,6 +45,8 @@ final class Setting extends Model
     /**
      * An encrypted row's value is ciphertext; leaving it out keeps it from being
      * logged or sent to a client by toArray() or toJson(). Read it with getValue().
+     * The marker is read from the raw attributes, so hiding it does not expose the
+     * value; when it was not selected, the global flag decides, as getValue() does.
      *
      * @return array<string, mixed>
      */
@@ -52,7 +54,7 @@ final class Setting extends Model
     {
         $attributes = parent::attributesToArray();
 
-        if ((bool) ($attributes['encrypted'] ?? false)) {
+        if ($this->holdsCiphertext()) {
             unset($attributes['value']);
         }
 
@@ -93,11 +95,7 @@ final class Setting extends Model
         /** @var SettingsManager $manager */
         $manager = App::make(SettingsManager::class);
 
-        // On a table without the marker column, fall back to the global flag the way
-        // the package behaved before per-row tracking existed.
-        $encrypted = array_key_exists('encrypted', $this->attributes)
-            ? (bool) $this->attributes['encrypted']
-            : (bool) Config::get('settings.encryption.enabled', false);
+        $encrypted = $this->holdsCiphertext();
 
         $value = $this->attributes['value'] ?? null;
 
@@ -147,5 +145,16 @@ final class Setting extends Model
         } catch (RuntimeException) {
             $manager->clearCache();
         }
+    }
+
+    /**
+     * On a table without the marker column, or a query that did not select it, fall
+     * back to the global flag the way the package behaved before per-row tracking.
+     */
+    private function holdsCiphertext(): bool
+    {
+        return array_key_exists('encrypted', $this->attributes)
+            ? (bool) $this->attributes['encrypted']
+            : (bool) Config::get('settings.encryption.enabled', false);
     }
 }
