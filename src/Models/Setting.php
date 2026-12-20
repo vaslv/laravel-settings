@@ -6,6 +6,7 @@ namespace Vaslv\LaravelSettings\Models;
 
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Config;
 use RuntimeException;
@@ -35,6 +36,21 @@ final class Setting extends Model
         'value',
     ];
 
+    /**
+     * On PostgreSQL the timestamps are `timestamptz`, which reads a value without an
+     * offset in the session time zone rather than the application one. Sending the
+     * offset stores the same instant whatever the session zone is. Other drivers keep
+     * the grammar default: MariaDB rejects an offset and MySQL would shift DATETIME.
+     */
+    public function getDateFormat(): string
+    {
+        if ($this->dateFormat === null && $this->getConnection()->getDriverName() === 'pgsql') {
+            return 'Y-m-d H:i:sP';
+        }
+
+        return parent::getDateFormat();
+    }
+
     public function getTable(): string
     {
         return (string) Config::get('settings.table', 'settings');
@@ -55,6 +71,19 @@ final class Setting extends Model
             : (bool) Config::get('settings.encryption.enabled', false);
 
         return $manager->castValue($this->type, $this->attributes['value'] ?? null, $encrypted);
+    }
+
+    /**
+     * A `timestamptz` value comes back with the session offset. Move it into the
+     * application zone so reads look the way they did with naive columns; the instant
+     * is the same either way.
+     *
+     * @param  mixed  $value
+     * @return Carbon
+     */
+    protected function asDateTime($value)
+    {
+        return parent::asDateTime($value)->setTimezone((string) Config::get('app.timezone', date_default_timezone_get()));
     }
 
     private function clearSettingsCache(): void

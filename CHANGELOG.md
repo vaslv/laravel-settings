@@ -6,6 +6,21 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Releases before 1.3.1 are described in the
 [GitHub releases and tags](https://github.com/vaslv/laravel-settings/tags).
 
+## [Unreleased]
+
+### Changed
+
+- PostgreSQL: `created_at` and `updated_at` are stored as `timestamptz`. New
+  installations create them with `timestampsTz()`; the new migration
+  `convert_settings_timestamps_to_timestamptz` converts existing
+  `timestamp without time zone` columns, reading the stored values in
+  `config('app.timezone')`. It is idempotent and does nothing on other drivers.
+  Run `php artisan migrate`; if you published the package migrations, copy the new
+  file instead of publishing again (see README, "Timestamps on PostgreSQL").
+- PostgreSQL: the `Setting` model writes timestamps with their UTC offset, so the
+  session time zone no longer affects the stored moment, and reads them back in
+  `app.timezone`.
+
 ## [1.3.1] - 2026-12-14
 
 ### Changed

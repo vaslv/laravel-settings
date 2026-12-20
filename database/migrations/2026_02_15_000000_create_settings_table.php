@@ -22,7 +22,7 @@ return new class extends Migration
             $table->string('group')->nullable()->index();
             $table->string('type');
             $table->text('value')->nullable();
-            $table->timestamps();
+            $table->timestampsTz();
         });
     }
 

@@ -33,6 +33,37 @@ If you publish the migrations, the bundled ones stop loading and your copies bec
 the only source. Publish only when you intend to edit them; otherwise both copies
 would try to create the same table and `migrate` would fail.
 
+## Timestamps on PostgreSQL
+
+On PostgreSQL `created_at` and `updated_at` are `timestamptz`: a moment with its zone,
+so the values do not depend on the server or session time zone. New installations
+create them that way. Installations created earlier hold `timestamp without time
+zone`; the migration `convert_settings_timestamps_to_timestamptz` converts them.
+
+- It is loaded automatically like the other migrations, so upgrading the package and
+  running `php artisan migrate` is all you need.
+- If you published the migrations, the bundled ones do not load. Copy the new file
+  from `vendor/vaslv/laravel-settings/database/migrations/` into
+  `database/migrations/` yourself. Do not re-run `vendor:publish`: it publishes the
+  create migration again under a new date.
+- The stored values are read as wall clock time in `config('app.timezone')`, because
+  that is the zone Eloquent wrote them in. If something else wrote these columns in a
+  different zone, publish and adjust the migration before running it.
+- It only acts on columns that are still `timestamp without time zone`, so running it
+  again or on an already converted table changes nothing. On other drivers it does
+  nothing: MySQL already uses `TIMESTAMP` and SQLite has no zone types.
+- Unless `app.timezone` is `UTC`, the `ALTER TABLE` rewrites the table; either way it
+  holds an exclusive lock while it runs. The lock wait and the statement are limited
+  to 5 seconds, so on a busy table the migration fails instead of blocking readers;
+  run it again later.
+- Rolling back this migration does not convert the columns back.
+
+The `Setting` model sends timestamps with their UTC offset on PostgreSQL, so a session
+zone that differs from `app.timezone` no longer shifts them, and reads them back in
+`app.timezone` as before. An earlier release running
+against converted columns writes without an offset, which PostgreSQL reads in the
+session zone: correct when the connection's `timezone` matches `app.timezone`.
+
 ## Upgrading to 1.2
 
 Run `php artisan migrate`. It adds an `encrypted` column that records, per row,
