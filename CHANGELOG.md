@@ -21,6 +21,9 @@ Releases before 1.3.1 are described in the
 - **Breaking:** `Setting::toArray()` and `toJson()` leave out `value` on encrypted
   rows.
 - **Breaking:** `SettingCast::get()` takes `string` instead of `mixed`.
+- `AbstractCast::normalizeNull()` now rejects booleans, arrays and objects without
+  `__toString`, like the built-in string casts; `stringOrNull()`, `invalidWrite()` and
+  `invalidRead()` are new helpers for custom casts.
 
 ## [1.4.0] - 2026-12-20
 

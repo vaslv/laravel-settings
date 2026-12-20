@@ -84,7 +84,8 @@ so no migration is needed.
   writes that come straight from form input: an empty field is `""`, which `integer`
   and `float` now reject, so convert it to `null` first.
 - Corrupt stored values throw `UnexpectedValueException` on read instead of reading as
-  `0`, `0.0` or `false`.
+  `0`, `0.0` or `false`. Values written by any 1.x release read as before, except
+  `INF` and `NAN` stored as `float` by 1.0 and 1.1, which used to read as `0.0`.
 - `Setting::toArray()` and `toJson()` no longer include `value` for encrypted rows.
 - `SettingCast::get()` takes `string` instead of `mixed`. Custom casts that declare
   `mixed` keep working; code that calls a cast's `get()` directly must pass a string.
