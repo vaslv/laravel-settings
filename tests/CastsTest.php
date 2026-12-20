@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Vaslv\LaravelSettings\Tests;
 
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use JsonException;
+use UnexpectedValueException;
 use Vaslv\LaravelSettings\Facades\Settings;
 use Vaslv\LaravelSettings\Models\Setting;
 
@@ -32,6 +34,23 @@ final class CastsTest extends TestCase
         foreach (['true', 'on', 'yes', '1', 1, true] as $truthy) {
             Settings::set('flag.value', $truthy, 'boolean');
             $this->assertTrue(Settings::get('flag.value'), var_export($truthy, true).' should store as true');
+        }
+    }
+
+    public function test_corrupt_stored_values_fail_with_the_key_instead_of_reading_as_zero(): void
+    {
+        foreach (['integer' => 'abc', 'float' => 'abc', 'boolean' => 'maybe'] as $type => $stored) {
+            DB::table('settings')->insert(['key' => "bad.{$type}", 'group' => 'bad', 'type' => $type, 'encrypted' => false, 'value' => $stored]);
+            Settings::clearCache();
+
+            try {
+                Settings::get("bad.{$type}");
+                $this->fail("{$type} read [{$stored}] without complaint");
+            } catch (UnexpectedValueException $e) {
+                $this->assertStringContainsString("[bad.{$type}]", $e->getMessage());
+            }
+
+            DB::table('settings')->where('key', "bad.{$type}")->delete();
         }
     }
 
@@ -102,6 +121,29 @@ final class CastsTest extends TestCase
         $this->assertSame(-3, Settings::get('num.below'));
     }
 
+    public function test_invalid_writes_are_rejected_instead_of_coerced(): void
+    {
+        $invalid = [
+            'integer' => ['abc', '', '1.5', 1.5, true, [1], new \stdClass, INF],
+            'float' => ['abc', '', true, [1.0], new \stdClass],
+            'boolean' => ['maybe', 2, 1.0, [], new \stdClass],
+            'string' => [true, false, ['a'], new \stdClass],
+            'html' => [['a']],
+            'markdown' => [['a']],
+        ];
+
+        foreach ($invalid as $type => $values) {
+            foreach ($values as $value) {
+                try {
+                    Settings::set("bad.{$type}", $value, $type);
+                    $this->fail("{$type} accepted ".var_export($value, true));
+                } catch (InvalidArgumentException) {
+                    $this->assertFalse(Settings::has("bad.{$type}"));
+                }
+            }
+        }
+    }
+
     public function test_json_keeps_null_distinct_from_an_absent_value(): void
     {
         Settings::set('cfg.jsonNull', null, 'json');
@@ -148,6 +190,27 @@ final class CastsTest extends TestCase
 
         $this->expectException(JsonException::class);
         Settings::get('cfg.broken');
+    }
+
+    public function test_lossless_conversions_are_still_accepted(): void
+    {
+        Settings::set('ok.int_string', ' 42 ', 'integer');
+        Settings::set('ok.int_float', 3.0, 'integer');
+        Settings::set('ok.float_string', '2.5', 'float');
+        Settings::set('ok.float_int', 2, 'float');
+        Settings::set('ok.bool_empty', '', 'boolean');
+        Settings::set('ok.string_number', 15, 'string');
+        Settings::set('ok.string_stringable', str('text'), 'string');
+
+        $this->assertSame([
+            'ok.int_string' => 42,
+            'ok.int_float' => 3,
+            'ok.float_string' => 2.5,
+            'ok.float_int' => 2.0,
+            'ok.bool_empty' => false,
+            'ok.string_number' => '15',
+            'ok.string_stringable' => 'text',
+        ], Settings::group('ok'));
     }
 
     public function test_string_round_trips(): void

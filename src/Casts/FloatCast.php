@@ -8,18 +8,26 @@ use InvalidArgumentException;
 
 final class FloatCast extends AbstractCast
 {
-    public function get(mixed $value): float
+    public function get(string $value): float
     {
-        return (float) $value;
+        return is_numeric($value) ? (float) $value : throw $this->invalidRead('float', $value);
     }
 
+    /**
+     * Accepts an int, a float or a numeric string; anything else is rejected instead of
+     * being stored as 0.0.
+     */
     public function set(mixed $value): ?string
     {
         if ($value === null) {
             return null;
         }
 
-        $float = (float) $value;
+        if (! is_int($value) && ! is_float($value) && ! (is_string($value) && is_numeric(trim($value)))) {
+            throw $this->invalidWrite('float', $value);
+        }
+
+        $float = (float) (is_string($value) ? trim($value) : $value);
 
         // NAN and INF have no string form that casts back, so storing them would read
         // as 0.0 later. Fail at the write instead of corrupting the value silently.

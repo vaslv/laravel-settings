@@ -10,13 +10,17 @@ namespace Vaslv\LaravelSettings\Casts;
  */
 class StringCast extends AbstractCast
 {
-    public function get(mixed $value): ?string
+    public function get(string $value): ?string
     {
-        return $this->normalizeNull($value);
+        return $value;
     }
 
+    /**
+     * Strings, numbers and Stringable objects are stored as text. Booleans, arrays and
+     * other objects are rejected: their string forms ('', '1', "Array") lose the value.
+     */
     public function set(mixed $value): ?string
     {
-        return $this->normalizeNull($value);
+        return $this->stringOrNull($value);
     }
 }

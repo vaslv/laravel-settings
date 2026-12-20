@@ -13,6 +13,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use InvalidArgumentException;
 use JsonException;
+use UnexpectedValueException;
 use Vaslv\LaravelSettings\Models\Setting;
 
 /**
@@ -236,8 +237,8 @@ class SettingsManager
     }
 
     /**
-     * The failure keeps its class, so code that catches DecryptException or
-     * JsonException still does, but the message names the setting: otherwise one
+     * The failure keeps its class, so code that catches DecryptException,
+     * JsonException or UnexpectedValueException still does, but the message names the setting: otherwise one
      * unreadable row in all() or group() gives no hint which one it is.
      *
      * @param  array{group: string|null, type: string, encrypted: bool, value: string|null}  $item
@@ -246,7 +247,7 @@ class SettingsManager
     {
         try {
             return $this->castValue($item['type'], $item['value'], $item['encrypted']);
-        } catch (DecryptException|JsonException $e) {
+        } catch (DecryptException|JsonException|UnexpectedValueException $e) {
             throw new ($e::class)("Setting [{$key}] cannot be read: {$e->getMessage()}", (int) $e->getCode(), $e);
         }
     }
