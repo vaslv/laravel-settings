@@ -6,6 +6,19 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Releases before 1.3.1 are described in the
 [GitHub releases and tags](https://github.com/vaslv/laravel-settings/tags).
 
+## [Unreleased]
+
+### Added
+
+- `LICENSE` file (MIT, as declared in `composer.json`) and a Russian README.
+
+### Changed
+
+- The Composer archive no longer ships tests, CI, Docker and tool configs.
+- `JsonCast::set()` declares `string` instead of `?string`; it never returned null.
+- Development: PHPStan (level 8), `composer check` and the other standard scripts, a
+  Docker stack with PostgreSQL behind `make`, and a CI analyse job.
+
 ## [1.3.2] - 2026-12-20
 
 ### Changed

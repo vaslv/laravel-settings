@@ -1,5 +1,7 @@
 # Laravel Settings
 
+**English** | [Русский](README.ru.md)
+
 [![Packagist Version](https://img.shields.io/packagist/v/vaslv/laravel-settings)](https://packagist.org/packages/vaslv/laravel-settings)
 [![CI](https://github.com/vaslv/laravel-settings/actions/workflows/compatibility.yml/badge.svg)](https://github.com/vaslv/laravel-settings/actions/workflows/compatibility.yml)
 [![Plumb score](https://plumbphp.dev/badges/vaslv/laravel-settings/composite.svg)](https://plumbphp.dev/vaslv/laravel-settings)
@@ -66,9 +68,9 @@ zone`; the migration `convert_settings_timestamps_to_timestamptz` converts them.
 
 The `Setting` model sends timestamps with their UTC offset on PostgreSQL, so a session
 zone that differs from `app.timezone` no longer shifts them, and reads them back in
-`app.timezone` as before. An earlier release running
-against converted columns writes without an offset, which PostgreSQL reads in the
-session zone: correct when the connection's `timezone` matches `app.timezone`.
+`app.timezone` as before. An earlier release running against converted columns writes
+without an offset, which PostgreSQL reads in the session zone: correct when the
+connection's `timezone` matches `app.timezone`.
 
 ## Upgrading to 1.2
 
@@ -232,13 +234,44 @@ On a table without the marker column, the package falls back to deciding encrypt
 globally from the config flag. `Settings::tracksEncryptionPerRow()` reports which mode
 is active.
 
-## Code Style
+## Public API surface
 
-Code is formatted to comply with Laravel Pint.
+Semantic versioning covers exactly this; everything else is internal and may change in
+any release.
+
+- `Vaslv\LaravelSettings\Facades\Settings` and `SettingsManager` (container alias
+  `settings.manager`): `get`, `set`, `has`, `all`, `group`, `groups`, `clearCache`,
+  `cacheKey`, `castValue`, `tracksEncryptionPerRow`.
+- The `setting()` helper.
+- `SettingCaster` (constructor with a custom type map, `has`, `resolve`), the
+  `Casts\SettingCast` interface, `Casts\AbstractCast` and `Casts\StringCast` for
+  extension, and the `SettingType` enum.
+- The `Models\Setting` model and its columns.
+- The `config/settings.php` keys, the publish tags `settings-config` and
+  `settings-migrations`, and the migrations' effect on the schema.
 
 ## Compatibility
 
-The package is tested against these combinations:
+CI tests every push on:
 
-- Laravel 12 on PHP 8.2
+- Laravel 12 on PHP 8.2, with the highest and with the lowest allowed dependencies
 - Laravel 13 on PHP 8.3
+
+Each run includes PostgreSQL, where the timestamp handling differs from other drivers.
+
+## Development
+
+Composer and PHP run in Docker; `make` lists the targets.
+
+```bash
+make up        # PostgreSQL + PHP 8.4 (PHP_VERSION=8.2 make up for another PHP)
+make install
+make check     # validate, audit, Pint, PHPStan, all tests
+```
+
+The PostgreSQL tests read `SETTINGS_TEST_PGSQL_HOST` (and `_PORT`, `_DATABASE`,
+`_USERNAME`, `_PASSWORD`); the Compose stack sets them. Without the host they are skipped.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
