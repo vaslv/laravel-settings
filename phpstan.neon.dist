@@ -1,5 +1,9 @@
+includes:
+    # Lossy casts that 2.0.0 replaces with validation; entries are only removed.
+    - phpstan-baseline.neon
+
 parameters:
-    level: 8
+    level: max
     paths:
         - src
         - database
