@@ -27,7 +27,9 @@ final class IntegerCast extends AbstractCast
             return (string) $value;
         }
 
-        if (is_float($value) && is_finite($value) && floor($value) === $value && abs($value) <= PHP_INT_MAX) {
+        // 2^63 is not an int: (float) PHP_INT_MAX rounds up to it, so compare against
+        // the float bounds directly, or (int) would wrap it to PHP_INT_MIN.
+        if (is_float($value) && floor($value) === $value && $value >= -9.2233720368547758E+18 && $value < 9.2233720368547758E+18) {
             return (string) (int) $value;
         }
 

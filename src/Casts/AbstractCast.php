@@ -32,6 +32,15 @@ abstract class AbstractCast implements SettingCast
         );
     }
 
+    /**
+     * Kept for casts written against 1.x; it coerces like a plain (string) cast. New
+     * casts should use stringOrNull(), which rejects values that lose information.
+     */
+    protected function normalizeNull(mixed $value): ?string
+    {
+        return $value === null ? null : $this->stringOrNull($value);
+    }
+
     protected function stringOrNull(mixed $value): ?string
     {
         return match (true) {

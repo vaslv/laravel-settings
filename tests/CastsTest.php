@@ -124,7 +124,7 @@ final class CastsTest extends TestCase
     public function test_invalid_writes_are_rejected_instead_of_coerced(): void
     {
         $invalid = [
-            'integer' => ['abc', '', '1.5', 1.5, true, [1], new \stdClass, INF],
+            'integer' => ['abc', '', '1.5', 1.5, true, [1], new \stdClass, INF, 9.2233720368547758E+18, '9223372036854775808'],
             'float' => ['abc', '', true, [1.0], new \stdClass],
             'boolean' => ['maybe', 2, 1.0, [], new \stdClass],
             'string' => [true, false, ['a'], new \stdClass],
